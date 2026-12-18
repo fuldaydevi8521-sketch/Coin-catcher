@@ -1,0 +1,1010 @@
+```html
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Coin Catcher (सिक्का पकड़ो)</title>
+    <!-- Tailwind CSS for crisp responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        /* Custom base styles & game animations */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Prevent unwanted scrolling during touch drag */
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 40%, #4c1d95 100%);
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Vibrant game wrapper */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 520px;
+            height: 100dvh;
+            max-height: 920px;
+            overflow: hidden;
+            box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7);
+            background: linear-gradient(180deg, #0ea5e9 0%, #38bdf8 35%, #bae6fd 75%, #e0f2fe 100%);
+        }
+
+        @media (min-width: 640px) {
+            #game-wrapper {
+                height: 92dvh;
+                border-radius: 28px;
+                border: 4px solid rgba(255, 255, 255, 0.35);
+            }
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Screen shake effect when hitting a bomb */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            15% { transform: translate(-10px, 6px); }
+            30% { transform: translate(10px, -6px); }
+            45% { transform: translate(-8px, -4px); }
+            60% { transform: translate(8px, 4px); }
+            75% { transform: translate(-4px, 2px); }
+            90% { transform: translate(4px, -2px); }
+        }
+
+        .shake {
+            animation: shake 0.42s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Tactile 3D-style game button */
+        .game-btn {
+            background: linear-gradient(180deg, #facc15 0%, #f59e0b 100%);
+            box-shadow: 0 6px 0 #b45309, 0 12px 24px rgba(245, 158, 11, 0.45);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #b45309, 0 6px 12px rgba(245, 158, 11, 0.35);
+        }
+
+        /* Floating glass HUD cards */
+        .hud-pill {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <!-- Main Game Canvas -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- In-Game HUD (Top Bar) -->
+        <div id="hud" class="absolute top-0 left-0 right-0 p-3 sm:p-4 flex items-center justify-between gap-2 pointer-events-none z-10 hidden">
+            <!-- Score & High Score -->
+            <div class="flex flex-col gap-1">
+                <div class="hud-pill px-3.5 py-1.5 rounded-2xl flex items-center gap-2 text-white shadow-lg">
+                    <span class="text-lg">🪙</span>
+                    <span id="scoreDisplay" class="font-extrabold text-lg sm:text-xl text-yellow-300 tracking-wide">₹0</span>
+                </div>
+                <div class="hud-pill px-2.5 py-0.5 rounded-xl text-[11px] font-semibold text-sky-200 flex items-center gap-1 w-fit">
+                    <span>🏆 Best:</span>
+                    <span id="hudHighScore">₹0</span>
+                </div>
+            </div>
+
+            <!-- Level / Speed Indicator & Lives -->
+            <div class="flex flex-col items-end gap-1">
+                <div id="livesDisplay" class="hud-pill px-3 py-1.5 rounded-2xl flex items-center gap-1 text-lg sm:text-xl shadow-lg">
+                    <span>❤️</span><span>❤️</span><span>❤️</span>
+                </div>
+                <div class="hud-pill px-2.5 py-0.5 rounded-xl text-[11px] font-bold text-emerald-300">
+                    ⚡ Lvl <span id="levelDisplay">1</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Subtle bottom disclaimer badge during gameplay -->
+        <div id="gameDisclaimer" class="absolute bottom-1.5 left-0 right-0 text-center pointer-events-none z-10 hidden">
+            <span class="text-[10px] font-medium text-slate-800/70 bg-white/50 px-2.5 py-0.5 rounded-full">
+                Virtual ₹ game points (Sirf masti ke liye)
+            </span>
+        </div>
+
+        <!-- Red Flash Overlay on Bomb Hit -->
+        <div id="damageFlash" class="absolute inset-0 bg-red-600/40 pointer-events-none opacity-0 transition-opacity duration-150 z-10"></div>
+
+        <!-- START SCREEN OVERLAY -->
+        <div id="startScreen" class="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-indigo-950/75 via-purple-950/70 to-slate-950/85 backdrop-blur-sm">
+            <!-- Animated Floating Coin Emblem -->
+            <div class="mb-4 w-24 h-24 rounded-full bg-gradient-to-br from-yellow-300 via-amber-400 to-orange-500 border-4 border-yellow-100 shadow-2xl flex items-center justify-center animate-bounce">
+                <span class="text-5xl font-black text-amber-950">₹</span>
+            </div>
+
+            <h1 class="text-3xl sm:text-4xl font-black text-white drop-shadow-md tracking-tight leading-tight">
+                Coin Catcher
+            </h1>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-yellow-300 mb-4 drop-shadow">
+                (सिक्का पकड़ो)
+            </h2>
+
+            <!-- Rules / Legend Card -->
+            <div class="w-full max-w-xs bg-white/10 border border-white/20 backdrop-blur-md rounded-3xl p-4 mb-5 text-white space-y-2.5 shadow-xl">
+                <div class="flex items-center justify-between text-sm font-semibold">
+                    <span class="flex items-center gap-2"><span class="text-xl">🪙</span> Golden Coin</span>
+                    <span class="text-yellow-300 font-extrabold">+₹10</span>
+                </div>
+                <div class="flex items-center justify-between text-sm font-semibold">
+                    <span class="flex items-center gap-2"><span class="text-xl">💵</span> Green Note</span>
+                    <span class="text-emerald-300 font-extrabold">+₹50</span>
+                </div>
+                <div class="flex items-center justify-between text-sm font-semibold">
+                    <span class="flex items-center gap-2"><span class="text-xl">💣</span> Bomb se bacho!</span>
+                    <span class="text-rose-400 font-extrabold">-1 ❤️</span>
+                </div>
+                <hr class="border-white/15">
+                <p class="text-[11px] text-sky-200">
+                    🖱️/👆 Drag karein ya ⬅️ ➡️ Arrow Keys use karein
+                </p>
+            </div>
+
+            <!-- High Score Badge -->
+            <div class="mb-6 px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-300/40 text-amber-200 text-sm font-bold">
+                🏆 High Score: <span id="startHighScore">₹0</span>
+            </div>
+
+            <!-- Start Button -->
+            <button id="startBtn" class="game-btn w-full max-w-xs py-4 rounded-2xl text-amber-950 font-black text-xl tracking-wide cursor-pointer">
+                Khel Shuru Karein! 🚀
+            </button>
+
+            <!-- Clear Virtual Currency Note -->
+            <p class="mt-5 text-[11px] text-slate-300/90 max-w-xs leading-relaxed">
+                ℹ️ Note: Is game mein dikhne wale <strong>₹ (rupees)</strong> sirf virtual game points hain — asli paise nahi. Yeh game sirf manoranjan (fun) ke liye hai.
+            </p>
+        </div>
+
+        <!-- GAME OVER SCREEN OVERLAY -->
+        <div id="gameOverScreen" class="absolute inset-0 z-20 hidden flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-950/85 via-indigo-950/85 to-purple-950/90 backdrop-blur-md">
+            <div class="text-6xl mb-2">💥</div>
+            <h2 class="text-3xl sm:text-4xl font-black text-rose-400 drop-shadow mb-1">
+                Game Over!
+            </h2>
+            <p class="text-slate-200 font-semibold text-sm mb-5">
+                Bomb lag gaya! Bahut badhiya khela 🎉
+            </p>
+
+            <!-- Score Summary Card -->
+            <div class="w-full max-w-xs bg-white/10 border border-white/20 backdrop-blur-md rounded-3xl p-5 mb-6 space-y-3 shadow-2xl">
+                <div>
+                    <p class="text-xs uppercase tracking-wider text-sky-200 font-semibold">Aapka Score</p>
+                    <p id="finalScore" class="text-4xl font-black text-yellow-300 mt-0.5">₹0</p>
+                </div>
+                <div class="h-px bg-white/15"></div>
+                <div class="flex items-center justify-between text-sm">
+                    <span class="text-slate-200 font-medium">🏆 Best Score</span>
+                    <span id="finalHighScore" class="font-extrabold text-emerald-300 text-lg">₹0</span>
+                </div>
+                <div id="newRecordBadge" class="hidden py-1 px-3 rounded-full bg-yellow-400/20 border border-yellow-300 text-yellow-300 text-xs font-extrabold">
+                    🎊 Naya High Score Banaya!
+                </div>
+            </div>
+
+            <!-- Replay Button -->
+            <button id="restartBtn" class="game-btn w-full max-w-xs py-4 rounded-2xl text-amber-950 font-black text-xl tracking-wide cursor-pointer">
+                Phir Se Khelo (Play Again) 🔄
+            </button>
+
+            <p class="mt-5 text-[11px] text-slate-300/80 max-w-xs">
+                Virtual ₹ points sirf masti ke liye hain (No real money).
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // COIN CATCHER (सिक्का पकड़ो) - Game Engine
+        // Single-file HTML5 Canvas Game
+        // ============================================================
+
+        const STORAGE_KEY = 'coin_catcher_hindi_highscore_v1';
+
+        // DOM Elements
+        const wrapper = document.getElementById('game-wrapper');
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const hud = document.getElementById('hud');
+        const gameDisclaimer = document.getElementById('gameDisclaimer');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const hudHighScore = document.getElementById('hudHighScore');
+        const livesDisplay = document.getElementById('livesDisplay');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const damageFlash = document.getElementById('damageFlash');
+
+        const startScreen = document.getElementById('startScreen');
+        const startHighScore = document.getElementById('startHighScore');
+        const startBtn = document.getElementById('startBtn');
+
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScore = document.getElementById('finalScore');
+        const finalHighScore = document.getElementById('finalHighScore');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // Game Dimensions (kept updated dynamically on resize)
+        let width = 400;
+        let height = 700;
+
+        // Safe localStorage helper
+        function getSavedHighScore() {
+            try {
+                const val = parseInt(localStorage.getItem(STORAGE_KEY), 10);
+                return isNaN(val) ? 0 : val;
+            } catch (e) {
+                return 0;
+            }
+        }
+
+        function saveHighScore(val) {
+            try {
+                localStorage.setItem(STORAGE_KEY, String(val));
+            } catch (e) {
+                // Ignore storage errors in restricted environments
+            }
+        }
+
+        // Core Game State
+        let state = 'START'; // 'START' | 'PLAYING' | 'GAMEOVER'
+        let score = 0;
+        let highScore = getSavedHighScore();
+        let lives = 3;
+        let level = 1;
+        let lastTime = 0;
+        let spawnTimer = 0;
+        let animationFrameId = null;
+
+        // Decorative background clouds
+        const clouds = [
+            { x: 0.15, y: 0.14, scale: 1.0, speed: 0.012 },
+            { x: 0.72, y: 0.22, scale: 0.85, speed: 0.008 },
+            { x: 0.42, y: 0.34, scale: 1.15, speed: 0.01 }
+        ];
+
+        // Player (Wallet / Basket)
+        const player = {
+            x: 200,
+            y: 600,
+            width: 96,
+            height: 62,
+            speed: 440,
+            targetX: null,
+            bounce: 0
+        };
+
+        // Falling items & visual effects
+        let items = [];
+        let floatingTexts = [];
+        let particles = [];
+
+        // Input state
+        const keys = { left: false, right: false };
+        let isDragging = false;
+
+        // Resize canvas sharply for retina/mobile screens
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = rect.width;
+            height = rect.height;
+
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Keep player nicely positioned above bottom edge
+            player.width = Math.max(82, Math.min(108, width * 0.24));
+            player.height = player.width * 0.64;
+            player.y = height - player.height - 34;
+
+            // Clamp player within new bounds
+            if (player.x < player.width / 2) player.x = player.width / 2;
+            if (player.x > width - player.width / 2) player.x = width - player.width / 2;
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Update UI labels
+        function updateHUD() {
+            scoreDisplay.textContent = `₹${score}`;
+            hudHighScore.textContent = `₹${highScore}`;
+            startHighScore.textContent = `₹${highScore}`;
+            levelDisplay.textContent = level;
+
+            let heartsHTML = '';
+            for (let i = 0; i < 3; i++) {
+                if (i < lives) {
+                    heartsHTML += '<span>❤️</span>';
+                } else {
+                    heartsHTML += '<span class="opacity-30 grayscale">🖤</span>';
+                }
+            }
+            livesDisplay.innerHTML = heartsHTML;
+        }
+
+        // Start or Restart the game
+        function startGame() {
+            score = 0;
+            lives = 3;
+            level = 1;
+            items = [];
+            floatingTexts = [];
+            particles = [];
+            spawnTimer = 0.25;
+            player.x = width / 2;
+            player.targetX = null;
+            player.bounce = 0;
+            state = 'PLAYING';
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            gameOverScreen.classList.remove('flex');
+            hud.classList.remove('hidden');
+            gameDisclaimer.classList.remove('hidden');
+
+            updateHUD();
+            lastTime = performance.now();
+        }
+
+        // End the game
+        function endGame() {
+            state = 'GAMEOVER';
+            let isNewRecord = false;
+            if (score > highScore) {
+                highScore = score;
+                saveHighScore(highScore);
+                isNewRecord = true;
+            }
+
+            finalScore.textContent = `₹${score}`;
+            finalHighScore.textContent = `₹${highScore}`;
+            if (isNewRecord && score > 0) {
+                newRecordBadge.classList.remove('hidden');
+            } else {
+                newRecordBadge.classList.add('hidden');
+            }
+
+            hud.classList.add('hidden');
+            gameDisclaimer.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+            gameOverScreen.classList.add('flex');
+            updateHUD();
+        }
+
+        // Trigger bomb shake & red flash
+        function triggerShake() {
+            wrapper.classList.remove('shake');
+            void wrapper.offsetWidth; // Reflow to restart animation
+            wrapper.classList.add('shake');
+
+            damageFlash.style.opacity = '1';
+            setTimeout(() => {
+                damageFlash.style.opacity = '0';
+            }, 170);
+        }
+
+        // Spawn falling coins, rupee notes, or bombs
+        function spawnItem() {
+            // Difficulty scales up gently with score
+            level = 1 + Math.floor(score / 150);
+            const speedMultiplier = 1 + Math.min(1.6, (level - 1) * 0.16);
+
+            // Probability distribution: 58% coin, 18% green note, 24% bomb (increases slightly with level)
+            const bombChance = Math.min(0.36, 0.22 + (level - 1) * 0.02);
+            const noteChance = 0.18;
+            const r = Math.random();
+
+            let type = 'coin';
+            if (r < bombChance) {
+                type = 'bomb';
+            } else if (r < bombChance + noteChance) {
+                type = 'note';
+            }
+
+            const margin = 32;
+            const x = margin + Math.random() * (width - margin * 2);
+
+            if (type === 'coin') {
+                items.push({
+                    type: 'coin',
+                    x,
+                    y: -30,
+                    radius: 20,
+                    speed: (190 + Math.random() * 55) * speedMultiplier,
+                    wobblePhase: Math.random() * Math.PI * 2,
+                    wobbleSpeed: 2 + Math.random() * 2,
+                    value: 10
+                });
+            } else if (type === 'note') {
+                items.push({
+                    type: 'note',
+                    x,
+                    y: -35,
+                    radius: 24,
+                    w: 50,
+                    h: 28,
+                    speed: (225 + Math.random() * 60) * speedMultiplier,
+                    wobblePhase: Math.random() * Math.PI * 2,
+                    wobbleSpeed: 3 + Math.random() * 2,
+                    angle: 0,
+                    value: 50
+                });
+            } else {
+                items.push({
+                    type: 'bomb',
+                    x,
+                    y: -34,
+                    radius: 22,
+                    speed: (205 + Math.random() * 65) * speedMultiplier,
+                    wobblePhase: Math.random() * Math.PI * 2,
+                    wobbleSpeed: 1.5,
+                    pulse: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        // Particle burst helper
+        function createParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 70 + Math.random() * 140;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 40,
+                    size: 4 + Math.random() * 5,
+                    color,
+                    life: 0.45 + Math.random() * 0.25,
+                    maxLife: 0.7
+                });
+            }
+        }
+
+        // Floating "+₹10" / "+₹50" / "BOOM!" text helper
+        function addFloatingText(x, y, text, color) {
+            floatingTexts.push({
+                x,
+                y,
+                text,
+                color,
+                life: 0.85,
+                maxLife: 0.85
+            });
+        }
+
+        // Update game physics & logic
+        function update(dt) {
+            // Animate clouds gently even on start/game-over screens
+            for (const c of clouds) {
+                c.x += c.speed * dt;
+                if (c.x > 1.25) c.x = -0.25;
+            }
+
+            if (state !== 'PLAYING') return;
+
+            // Player movement via keyboard arrows
+            let moveDir = 0;
+            if (keys.left) moveDir -= 1;
+            if (keys.right) moveDir += 1;
+
+            if (moveDir !== 0) {
+                player.targetX = null;
+                player.x += moveDir * player.speed * dt;
+            } else if (player.targetX !== null) {
+                // Smooth catch-up for mouse/touch drag
+                const diff = player.targetX - player.x;
+                player.x += diff * Math.min(1, dt * 18);
+            }
+
+            // Clamp player to screen
+            const halfW = player.width / 2;
+            if (player.x < halfW + 4) player.x = halfW + 4;
+            if (player.x > width - halfW - 4) player.x = width - halfW - 4;
+
+            // Decay wallet catch bounce
+            if (player.bounce > 0) {
+                player.bounce = Math.max(0, player.bounce - dt * 5);
+            }
+
+            // Spawn timer gets faster with higher level
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnItem();
+                const baseInterval = Math.max(0.36, 0.92 - (level - 1) * 0.065);
+                spawnTimer = baseInterval * (0.78 + Math.random() * 0.44);
+            }
+
+            // Hitbox for player wallet opening
+            const catchLeft = player.x - player.width * 0.52;
+            const catchRight = player.x + player.width * 0.52;
+            const catchTop = player.y - 6;
+            const catchBottom = player.y + player.height * 0.72;
+
+            // Update falling items
+            for (let i = items.length - 1; i >= 0; i--) {
+                const item = items[i];
+                item.y += item.speed * dt;
+                item.wobblePhase += item.wobbleSpeed * dt;
+
+                if (item.type === 'note') {
+                    item.x += Math.sin(item.wobblePhase) * 26 * dt;
+                    item.angle = Math.sin(item.wobblePhase) * 0.25;
+                } else if (item.type === 'bomb') {
+                    item.pulse += dt * 10;
+                }
+
+                // Collision check
+                const hitX = item.x + item.radius * 0.65 > catchLeft && item.x - item.radius * 0.65 < catchRight;
+                const hitY = item.y + item.radius * 0.65 > catchTop && item.y - item.radius * 0.65 < catchBottom;
+
+                if (hitX && hitY) {
+                    if (item.type === 'coin') {
+                        score += item.value;
+                        player.bounce = 1;
+                        addFloatingText(item.x, item.y - 12, '+₹10', '#facc15');
+                        createParticles(item.x, item.y, '#fde047', 10);
+                        updateHUD();
+                    } else if (item.type === 'note') {
+                        score += item.value;
+                        player.bounce = 1.25;
+                        addFloatingText(item.x, item.y - 14, '+₹50!', '#4ade80');
+                        createParticles(item.x, item.y, '#22c55e', 16);
+                        updateHUD();
+                    } else if (item.type === 'bomb') {
+                        lives -= 1;
+                        triggerShake();
+                        addFloatingText(item.x, item.y - 14, 'BOOM! -1 ❤️', '#f87171');
+                        createParticles(item.x, item.y, '#ef4444', 20);
+                        createParticles(item.x, item.y, '#f97316', 12);
+                        updateHUD();
+
+                        if (lives <= 0) {
+                            items.splice(i, 1);
+                            endGame();
+                            return;
+                        }
+                    }
+                    items.splice(i, 1);
+                    continue;
+                }
+
+                // Remove off-screen items
+                if (item.y > height + 60) {
+                    items.splice(i, 1);
+                }
+            }
+
+            // Update particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 260 * dt; // Gravity
+            }
+
+            // Update floating text popups
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.life -= dt;
+                ft.y -= 55 * dt;
+                if (ft.life <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+        }
+
+        // Draw cheerful sky, sun, clouds & soft rolling hills
+        function drawBackground() {
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+            skyGrad.addColorStop(0, '#0284c7');
+            skyGrad.addColorStop(0.45, '#38bdf8');
+            skyGrad.addColorStop(0.82, '#bae6fd');
+            skyGrad.addColorStop(1, '#dcfce7');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // Soft glowing sun
+            const sunX = width * 0.82;
+            const sunY = height * 0.14;
+            const sunGrad = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 72);
+            sunGrad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+            sunGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.45)');
+            sunGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            ctx.fillStyle = sunGrad;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, 72, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Fluffy white clouds
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+            for (const c of clouds) {
+                const cx = c.x * width;
+                const cy = c.y * height;
+                const s = c.scale;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 24 * s, 0, Math.PI * 2);
+                ctx.arc(cx + 22 * s, cy - 8 * s, 28 * s, 0, Math.PI * 2);
+                ctx.arc(cx + 46 * s, cy, 22 * s, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Lush green bottom ground hills
+            ctx.fillStyle = '#4ade80';
+            ctx.beginPath();
+            ctx.moveTo(0, height);
+            ctx.lineTo(0, height - 48);
+            ctx.quadraticCurveTo(width * 0.25, height - 80, width * 0.55, height - 45);
+            ctx.quadraticCurveTo(width * 0.82, height - 18, width, height - 54);
+            ctx.lineTo(width, height);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#16a34a';
+            ctx.beginPath();
+            ctx.moveTo(0, height);
+            ctx.lineTo(0, height - 26);
+            ctx.quadraticCurveTo(width * 0.45, height - 50, width, height - 24);
+            ctx.lineTo(width, height);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Draw golden ₹ coin
+        function drawCoin(item) {
+            ctx.save();
+            ctx.translate(item.x, item.y);
+
+            // Outer shiny rim
+            const r = item.radius;
+            const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
+            grad.addColorStop(0, '#fef08a');
+            grad.addColorStop(0.55, '#facc15');
+            grad.addColorStop(1, '#ca8a04');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Inner ring
+            ctx.strokeStyle = '#fef9c3';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // ₹ symbol
+            ctx.fillStyle = '#78350f';
+            ctx.font = '900 18px Poppins, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('₹', 0, 1);
+
+            ctx.restore();
+        }
+
+        // Draw green ₹50 virtual note
+        function drawNote(item) {
+            ctx.save();
+            ctx.translate(item.x, item.y);
+            ctx.rotate(item.angle);
+
+            const w = item.w;
+            const h = item.h;
+
+            // Shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.18)';
+            ctx.beginPath();
+            ctx.roundRect(-w / 2, -h / 2 + 3, w, h, 5);
+            ctx.fill();
+
+            // Note body
+            const grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+            grad.addColorStop(0, '#4ade80');
+            grad.addColorStop(0.5, '#16a34a');
+            grad.addColorStop(1, '#15803d');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(-w / 2, -h / 2, w, h, 5);
+            ctx.fill();
+
+            // White border
+            ctx.strokeStyle = '#dcfce7';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6, 3);
+            ctx.stroke();
+
+            // Text ₹50
+            ctx.fillStyle = '#fef9c3';
+            ctx.font = '900 13px Poppins, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('₹50', 0, 1);
+
+            ctx.restore();
+        }
+
+        // Draw falling bomb with glowing spark
+        function drawBomb(item) {
+            ctx.save();
+            ctx.translate(item.x, item.y);
+
+            const r = item.radius;
+
+            // Fuse stem
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, -r + 2);
+            ctx.quadraticCurveTo(8, -r - 12, 14, -r - 6);
+            ctx.stroke();
+
+            // Glowing animated spark
+            const sparkR = 5 + Math.sin(item.pulse) * 2.5;
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(14, -r - 6, sparkR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(14, -r - 6, sparkR * 0.55, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Bomb body
+            const grad = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 3, 0, 0, r);
+            grad.addColorStop(0, '#475569');
+            grad.addColorStop(0.5, '#1e293b');
+            grad.addColorStop(1, '#020617');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Gloss highlight
+            ctx.fillStyle = 'rgba(255,255,255,0.28)';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.32, -r * 0.3, r * 0.22, r * 0.12, -0.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Subtle warning ring
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, r + 1, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // Draw cute brown leather wallet / basket at the bottom
+        function drawPlayer() {
+            ctx.save();
+            const scaleBoost = 1 + Math.sin(player.bounce * Math.PI) * 0.12;
+            ctx.translate(player.x, player.y + player.height / 2);
+            ctx.scale(scaleBoost, 1 / Math.sqrt(scaleBoost));
+
+            const w = player.width;
+            const h = player.height;
+
+            // Ground shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+            ctx.beginPath();
+            ctx.ellipse(0, h / 2 + 5, w * 0.52, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Inner dark pouch lining (shows depth)
+            ctx.fillStyle = '#451a03';
+            ctx.beginPath();
+            ctx.roundRect(-w / 2 + 4, -h / 2 - 4, w - 8, h * 0.5, 10);
+            ctx.fill();
+
+            // Little peeking golden coins inside wallet
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(-w * 0.2, -h / 2 + 1, 10, 0, Math.PI * 2);
+            ctx.arc(w * 0.15, -h / 2 - 1, 9, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Main wallet leather body
+            const bodyGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+            bodyGrad.addColorStop(0, '#d97706');
+            bodyGrad.addColorStop(0.55, '#b45309');
+            bodyGrad.addColorStop(1, '#78350f');
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.roundRect(-w / 2, -h / 2 + 6, w, h - 6, [8, 8, 18, 18]);
+            ctx.fill();
+
+            // Gold stitching border
+            ctx.strokeStyle = '#fde68a';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.roundRect(-w / 2 + 6, -h / 2 + 12, w - 12, h - 18, [5, 5, 12, 12]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Center clasp badge with ₹
+            ctx.fillStyle = '#fef08a';
+            ctx.strokeStyle = '#92400e';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 6, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#78350f';
+            ctx.font = '900 15px Poppins, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('₹', 0, 7);
+
+            ctx.restore();
+        }
+
+        // Main render loop
+        function render() {
+            drawBackground();
+
+            // Draw falling objects
+            for (const item of items) {
+                if (item.type === 'coin') drawCoin(item);
+                else if (item.type === 'note') drawNote(item);
+                else drawBomb(item);
+            }
+
+            // Draw player wallet
+            if (state === 'PLAYING' || state === 'GAMEOVER') {
+                drawPlayer();
+            }
+
+            // Draw particles
+            for (const p of particles) {
+                const alpha = Math.max(0, p.life / p.maxLife);
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            // Draw floating texts
+            for (const ft of floatingTexts) {
+                const alpha = Math.max(0, ft.life / ft.maxLife);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.font = '900 22px Poppins, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.8)';
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+        }
+
+        // Animation frame loop
+        function gameLoop(timestamp) {
+            const rawDt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+            const dt = Math.min(rawDt, 0.05); // Cap delta time for stability
+
+            update(dt);
+            render();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================================
+        // Controls: Touch, Mouse Drag & Keyboard Arrow Keys
+        // ============================================================
+        function getPointerX(clientX) {
+            const rect = canvas.getBoundingClientRect();
+            return clientX - rect.left;
+        }
+
+        // Mouse drag
+        canvas.addEventListener('mousedown', (e) => {
+            if (state !== 'PLAYING') return;
+            isDragging = true;
+            player.targetX = getPointerX(e.clientX);
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (state !== 'PLAYING' || !isDragging) return;
+            player.targetX = getPointerX(e.clientX);
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        // Touch drag
+        canvas.addEventListener('touchstart', (e) => {
+            if (state !== 'PLAYING') return;
+            if (e.touches.length > 0) {
+                isDragging = true;
+                player.targetX = getPointerX(e.touches[0].clientX);
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (state !== 'PLAYING' || !isDragging) return;
+            if (e.touches.length > 0) {
+                player.targetX = getPointerX(e.touches[0].clientX);
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', () => {
+            isDragging = false;
+        });
+
+        // Keyboard Arrow Keys + A/D
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                keys.left = true;
+                e.preventDefault();
+            } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                keys.right = true;
+                e.preventDefault();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                keys.left = false;
+            } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                keys.right = false;
+            }
+        });
+
+        // Button event listeners
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        // Initialize on window load
+        window.onload = function () {
+            resizeCanvas();
+            updateHUD();
+            lastTime = performance.now();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
+```
